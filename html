@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Just Justice - Fighter Game</title>
+    <style>
+        body { margin: 0; background: #222; display: flex; justify-content: center; align-items: center; height: 100vh; color: white; font-family: sans-serif; overflow: hidden; }
+        canvas { border: 4px solid #fff; background: #444; box-shadow: 0 0 20px rgba(0,0,0,0.5); }
+        #ui { position: absolute; top: 20px; width: 800px; display: flex; justify-content: space-between; font-size: 24px; font-weight: bold; }
+        .health-bar { width: 300px; height: 20px; background: red; border: 2px solid #fff; }
+        .health-inner { height: 100%; background: #0f0; transition: width 0.2s; }
+        #msg { position: absolute; top: 50%; width: 100%; text-align: center; font-size: 48px; display: none; text-shadow: 2px 2px #000; }
+    </style>
+</head>
+<body>
+
+<div id="ui">
+    <div>Boy (P1) <div class="health-bar"><div id="hp1" class="health-inner"></div></div></div>
+    <div>Girl (P2) <div class="health-bar"><div id="hp2" class="health-inner"></div></div></div>
+</div>
+<div id="msg"></div>
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const msgDisplay = document.getElementById('msg');
+
+canvas.width = 1024;
+canvas.height = 576;
+
+const gravity = 0.7;
+
+class Sprite {
+    constructor({ position, velocity, color, offset, isGirl, name }) {
+        this.position = position;
+        this.velocity = velocity;
+        this.width = 50;
+        this.height = 150;
+        this.color = color;
+        this.health = 100;
+        this.isAttacking = false;
+        this.attackType = '';
+        this.isGirl = isGirl;
+        this.name = name;
+        this.win = false;
+        
+        this.attackBox = {
+            position: { x: this.position.x, y: this.position.y },
+            width: 100,
+            height: 50
+        };
+    }
+
+    draw() {
+        // Disegno Personaggio
+        ctx.fillStyle = this.color;
+        ctx.fillRect(this.position.x, this.position.y, this.width, this.height);
+
+        // Dettagli estetici
+        if (this.isGirl) {
+            ctx.fillStyle = 'blue'; // Capelli blu
+            ctx.fillRect(this.position.x, this.position.y - 10, 50, 20);
+            ctx.fillStyle = 'white'; // Cartello
+            ctx.fillRect(this.position.x + (this.velocity.x >= 0 ? 40 : -30), this.position.y + 20, 40, 30);
+        }
+
+        // Visualizzazione Attacco
+        if (this.isAttacking) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.fillRect(this.attackBox.position.x, this.attackBox.position.y, this.attackBox.width, this.attackBox.height);
+        }
+
+        // Esultanza
+        if (this.win) {
+            this.celebrate();
+        }
+    }
+
+    celebrate() {
+        if (!this.isGirl) {
+            // Esultanza Ragazzo: Luce e Giustizia
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.beginPath();
+            ctx.arc(this.position.x + 25, this.position.y + 75, 200, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'gold';
+            ctx.font = '40px serif';
+            ctx.fillText("GIUSTIZIA", this.position.x - 50, this.position.y - 50);
+        } else {
+            // Esultanza Ragazza: Protesta
+            ctx.fillStyle = 'white';
+            ctx.fillRect(this.position.x - 20, this.position.y - 60, 100, 40);
+            ctx.fillStyle = 'black';
+            ctx.font = '15px Arial';
+            ctx.fillText("NO VIOLENCE!", this.position.x - 15, this.position.y - 35);
+        }
+    }
+
+    update() {
+        this.draw();
+        
+        // Logica Attacco
+        if (this.attackType === 'up') {
+            this.attackBox.position.y = this.position.y - 50;
+            this.attackBox.position.x = this.position.x;
+        } else if (this.attackType === 'down') {
+            this.attackBox.position.y = this.position.y + 100;
+            this.attackBox.position.x = this.position.x;
+        } else {
+            this.attackBox.position.y = this.position.y + 20;
+            this.attackBox.position.x = this.position.x + (this.isGirl ? -50 : 50);
+        }
+
+        this.position.x += this.velocity.x;
+        this.position.y += this.velocity.y;
+
+        if (this.position.y + this.height + this.velocity.y >= canvas.height) {
+            this.velocity.y = 0;
+        } else this.velocity.y += gravity;
+    }
+
+    attack(type) {
+        if (this.win) return;
+        this.isAttacking = true;
+        this.attackType = type;
+        setTimeout(() => { this.isAttacking = false; }, 150);
+    }
+}
+
+const player = new Sprite({
+    position: { x: 100, y: 0 },
+    velocity: { x: 0, y: 0 },
+    color: '#3498db', // Blu (Ragazzo)
+    isGirl: false,
+    name: 'Boy'
+});
+
+const enemy = new Sprite({
+    position: { x: 800, y: 0 },
+    velocity: { x: 0, y: 0 },
+    color: '#e74c3c', // Rosso (Ragazza)
+    isGirl: true,
+    name: 'Girl'
+});
+
+function checkCollision(rect1, rect2) {
+    return (
+        rect1.attackBox.position.x < rect2.position.x + rect2.width &&
+        rect1.attackBox.position.x + rect1.attackBox.width > rect2.position.x &&
+        rect1.attackBox.position.y < rect2.position.y + rect2.height &&
+        rect1.attackBox.position.y + rect1.attackBox.height > rect2.position.y
+    );
+}
+
+function animate() {
+    window.requestAnimationFrame(animate);
+    ctx.fillStyle = '#444';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    player.update();
+    enemy.update();
+
+    // Reset velocità orizzontale
+    player.velocity.x = 0;
+    enemy.velocity.x = 0;
+
+    // Controlli P1 (Ragazzo) - WASD + Tasti attacco
+    if (keys.a.pressed) player.velocity.x = -5;
+    if (keys.d.pressed) player.velocity.x = 5;
+
+    // Controlli P2 (Ragazza) - Frecce
+    if (keys.ArrowLeft.pressed) enemy.velocity.x = -5;
+    if (keys.ArrowRight.pressed) enemy.velocity.x = 5;
+
+    // Collisioni Attacchi
+    if (player.isAttacking && checkCollision(player, enemy)) {
+        enemy.health -= 2;
+        document.getElementById('hp2').style.width = enemy.health + '%';
+        player.isAttacking = false;
+    }
+
+    if (enemy.isAttacking && checkCollision(enemy, player)) {
+        player.health -= 2;
+        document.getElementById('hp1').style.width = player.health + '%';
+        enemy.isAttacking = false;
+    }
+
+    // Fine Gioco
+    if (player.health <= 0 || enemy.health <= 0) {
+        const winner = player.health <= 0 ? enemy : player;
+        winner.win = true;
+        msgDisplay.style.display = 'block';
+        msgDisplay.innerText = winner.name + " WINS!";
+    }
+}
+
+const keys = {
+    a: { pressed: false }, d: { pressed: false },
+    ArrowLeft: { pressed: false }, ArrowRight: { pressed: false }
+};
+
+window.addEventListener('keydown', (event) => {
+    switch (event.key) {
+        // Player 1
+        case 'd': keys.d.pressed = true; break;
+        case 'a': keys.a.pressed = true; break;
+        case 'w': player.velocity.y = -15; break; // Salto
+        case 't': player.attack('up'); break;    // Attacco Su
+        case 'g': player.attack('down'); break;  // Attacco Giù
+        case 'f': player.attack('left'); break;  // Attacco Sinistra
+        case 'h': player.attack('right'); break; // Attacco Destra
+
+        // Player 2
+        case 'ArrowRight': keys.ArrowRight.pressed = true; break;
+        case 'ArrowLeft': keys.ArrowLeft.pressed = true; break;
+        case 'ArrowUp': enemy.velocity.y = -15; break;
+        case '1': enemy.attack('up'); break;
+        case '2': enemy.attack('down'); break;
+        case '3': enemy.attack('left'); break;
+        case '4': enemy.attack('right'); break;
+    }
+});
+
+window.addEventListener('keyup', (event) => {
+    switch (event.key) {
+        case 'd': keys.d.pressed = false; break;
+        case 'a': keys.a.pressed = false; break;
+        case 'ArrowRight': keys.ArrowRight.pressed = false; break;
+        case 'ArrowLeft': keys.ArrowLeft.pressed = false; break;
+    }
+});
+
+animate();
+</script>
+</body>
+</html>
